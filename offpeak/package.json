@@ -1,0 +1,14 @@
+{
+  "name": "opencode-agentic-offpeak",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "OpenCode plugin that pauses DeepSeek-backed sessions during peak-pricing hours and posts macOS desktop notifications on each transition.",
+  "exports": {
+    ".": "./index.js"
+  },
+  "scripts": {
+    "test": "node selftest.mjs"
+  }
+}
