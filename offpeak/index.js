@@ -127,6 +127,8 @@ export default {
     if (typeof timer.unref === "function") timer.unref();
 
     // Session model lookups are cheap but sit in front of every prompt and tool call.
+    // Walk the whole parent chain: a subagent can run a different model than its conductor
+    // (the cross-review agents do), and either one being price-guarded must pause the work.
     const sessions = new Map();
     const sessionInfo = async (sessionID) => {
       if (!sessionID) return null;
@@ -134,8 +136,21 @@ export default {
       if (cached && Date.now() - cached.at < SESSION_TTL_MS) return cached.info;
       try {
         const session = await ctx.session.get({ sessionID });
+        const providerIDs = new Set();
+        let current = session;
+        for (let depth = 0; current && depth < 8; depth++) {
+          const provider = current?.model?.providerID || current?.providerID;
+          if (provider) providerIDs.add(provider);
+          const parentID = current?.parentID || current?.parent?.id;
+          if (!parentID) break;
+          try {
+            current = await ctx.session.get({ sessionID: parentID });
+          } catch {
+            break;
+          }
+        }
         const info = {
-          providerID: session?.model?.providerID || session?.providerID || "",
+          providerIDs: [...providerIDs],
           parentID: session?.parentID || session?.parent?.id,
         };
         sessions.set(sessionID, { at: Date.now(), info });
@@ -147,8 +162,8 @@ export default {
 
     const guarded = (info) => {
       if (!options.providers.length) return true;
-      if (!info || !info.providerID) return true; // fail closed: an unknown model may be billed
-      return options.providers.includes(info.providerID);
+      if (!info || !info.providerIDs.length) return true; // fail closed: an unknown model may be billed
+      return info.providerIDs.some((id) => options.providers.includes(id));
     };
 
     let lastBlockNotify = 0;
@@ -174,11 +189,11 @@ export default {
       const now = nowDate();
       if (!isPeak(now)) return;
       const info = await sessionInfo(sessionID);
-      // A child session's first prompt is the conductor dispatching a worker; the root
-      // prompt was already admitted, so blocking here would only kill the parent turn.
-      if (info?.parentID) return;
+      // Subagents are guarded too. A child prompt at peak is refused, which stops the
+      // conductor's dispatch instead of letting the worker run at 2x.
       if (!guarded(info)) return;
       const next = nextTransition(now);
+      log(`blocked prompt session=${sessionID} providers=${info?.providerIDs.join(",") || "?"}`);
       notifyBlocked(next);
       try {
         await ctx.session.synthetic({
@@ -201,6 +216,7 @@ export default {
         const info = await sessionInfo(sessionID);
         if (!guarded(info)) return;
         const next = nextTransition(now);
+        log(`blocked tool session=${sessionID} providers=${info?.providerIDs.join(",") || "?"}`);
         notifyBlocked(next);
         throw new Error(blockReason(next));
       });

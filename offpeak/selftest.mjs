@@ -40,14 +40,21 @@ assert.ok(formatLocal(at("2026-11-24T01:00:00Z")).length > 0);
 const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), "offpeak-selftest-"));
 const hooks = {};
 const synthetic = [];
-let model = { providerID: "opencode-go" };
-let parentID;
+const sessions = {
+  "s-off": { model: { providerID: "opencode-go" } },
+  "s-peak": { model: { providerID: "opencode-go" } },
+  "s-local": { model: { providerID: "mac" } },
+  // A subagent that runs a local model under a guarded conductor: the chain decides.
+  "s-child-mixed": { model: { providerID: "mac" }, parentID: "s-peak" },
+  // A subagent of a local session must keep working.
+  "s-child-local": { model: { providerID: "mac" }, parentID: "s-local" },
+};
 
 const ctx = {
   options: { stateDir, notify: false, log: false },
   session: {
     hook: async (name, handler) => { hooks[name] = handler; },
-    get: async () => ({ model, parentID }),
+    get: async ({ sessionID }) => sessions[sessionID] || null,
     synthetic: async (value) => { synthetic.push(value); },
   },
   tool: {
@@ -66,13 +73,25 @@ assert.equal(synthetic.length, 1, "blocked prompt did not record a synthetic mes
 assert.match(synthetic[0].text, /04:00 UTC/);
 await assert.rejects(() => hooks["execute.before"]({ sessionID: "s-peak" }), /peak pricing is active/);
 
-model = { providerID: "mac" }; // an unguarded local provider must keep working at peak
+// The unguarded local provider must keep working at peak.
 await hooks.prompt({ sessionID: "s-local" });
 await hooks["execute.before"]({ sessionID: "s-local" });
+await hooks.prompt({ sessionID: "s-child-local" });
 
-model = { providerID: "opencode-go" };
-parentID = "s-root"; // a child session was already admitted through its parent
-await hooks.prompt({ sessionID: "s-child" });
+// A subagent is paused even when its own model differs: its conductor is guarded.
+await assert.rejects(
+  () => hooks.prompt({ sessionID: "s-child-mixed" }),
+  /peak pricing is active/,
+  "subagent prompt was not blocked",
+);
+await assert.rejects(
+  () => hooks["execute.before"]({ sessionID: "s-child-mixed" }),
+  /peak pricing is active/,
+  "subagent tool call was not blocked",
+);
+
+// An unknown session fails closed at peak.
+await assert.rejects(() => hooks.prompt({ sessionID: "s-unknown" }), /peak pricing is active/);
 
 cleanup();
 delete process.env.OFFPEAK_NOW;

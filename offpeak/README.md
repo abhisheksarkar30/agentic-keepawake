@@ -38,8 +38,9 @@ after that it is silent until a window opens or closes.
   and only guard new prompts.
 - **Transitions** — one notification when peak starts, one when it ends. A 20-second timer handles
   the boundary while OpenCode is running.
-- **Child sessions** — a subagent dispatch is not blocked at prompt admission; its root session
-  already was. Tool calls inside children are still guarded.
+- **Subagents** — a child prompt or tool call at peak is refused, even when the child runs a
+  different model than its conductor. The whole session chain is checked, so a local-model worker
+  under a DeepSeek conductor is still paused.
 
 ## Options
 
