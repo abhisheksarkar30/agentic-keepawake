@@ -603,17 +603,24 @@ function cmdUninstallRunners() {
   // startupVbs() would resolve a missing APPDATA to a relative path under the current directory.
   const hasLoginEntry = process.platform === 'win32';
   if (hasLoginEntry) fs.rmSync(startupVbs(), { force: true });
-  const pid = holderPid(RUNNERS);
-  if (pid) { try { process.kill(pid); } catch { /* already gone */ } }
+  const fresh = holderPid(RUNNERS);
+  if (fresh) { try { process.kill(fresh); } catch { /* already gone */ } }
   // Same rule as cmdStop: a quiet-but-live watcher was not killed, so its record (and hold marker)
   // must survive for the next poll; `status` still has to describe it truthfully.
-  if (!liveHolderPid(RUNNERS)) {
+  const live = liveHolderPid(RUNNERS);
+  if (!live) {
     fs.rmSync(pidPath(RUNNERS), { force: true });
     fs.rmSync(heldPath(), { force: true });
   }
-  console.log(hasLoginEntry
-    ? 'keepawake: runner watcher stopped and removed from login'
-    : 'keepawake: runner watcher stopped (no login entry to remove on this OS)');
+  // A live pid whose file went quiet was deliberately left alone (it is not safe to kill), so the
+  // message must not claim it stopped -- the next `stop` can kill it once it beats again.
+  if (!fresh && live) {
+    console.log(`keepawake: runner watcher stop requested, but a quiet-but-live watcher (pid ${live}) was left; it will exit once it beats again`);
+  } else {
+    console.log(hasLoginEntry
+      ? 'keepawake: runner watcher stopped and removed from login'
+      : 'keepawake: runner watcher stopped (no login entry to remove on this OS)');
+  }
 }
 
 // ---------------------------------------------------------------- selftest

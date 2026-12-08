@@ -102,7 +102,7 @@ sibling file.
 
 | DSH event | keepawake.js | Claude Code equivalent |
 |---|---|---|
-| `agent/status` → `running` / `idle` | `busy` / `idle` | `UserPromptSubmit` / `Stop` |
+| `agent/status` → `running` / `idle` | `busy` / `idle`; `idle` also promotes live jobs | `UserPromptSubmit` / `Stop` |
 | `turn/start` | `busy` | `UserPromptSubmit` (admission → start gap) |
 | `step/start` | `busy`, only when not already held | re-arms after a reload mid-turn |
 | `tool/call` | `busy` when missing, else `beat` | `PreToolUse` |
