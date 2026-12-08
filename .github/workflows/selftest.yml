@@ -33,6 +33,3 @@ jobs:
       - name: DeepSeek Harness bundle selftest
         # Stubbed Cordis context + the real keepawake.js, same temp state dir and no-op backend.
         run: node deepseek/test-plugin.mjs
-      - name: Off-peak guard selftest
-        # Stubbed OpenCode context, temp state dir, notifications and logging off.
-        run: node offpeak/selftest.mjs

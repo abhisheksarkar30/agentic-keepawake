@@ -72,26 +72,13 @@ OpenCode 1 is supported through the plugin's `server()` export: a busy `session.
 temp state dir with no OS lock (`KEEPAWAKE_BACKEND=none`; `keepawake.js selftest` is the one that takes
 the real OS lock unless that variable is set).
 
-## Off-peak pricing guard (OpenCode)
+## Peak/off-peak guard (separate plugin)
 
-`offpeak/` is a separate OpenCode plugin that pauses DeepSeek-backed sessions during peak-pricing
-hours (01:00-04:00 and 06:00-10:00 UTC, Mon-Fri) and posts a macOS notification on each
-peak <-> off-peak transition. It has no `node` dependency: it runs inside OpenCode and uses
-`osascript` for notifications, like `keepawake.js`.
-
-```jsonc
-{
-  "plugins": [{ "package": "D:/github/agentic-keepawake/offpeak" }]
-}
-```
-
-At peak a new prompt is rejected, and by default the next tool call in an already-running turn is
-rejected too, so the turn stops instead of billing at 2x. Set `"blockTools": false` to let an
-in-flight turn finish. `providers` defaults to `["deepseek","opencode-go"]`, so local or
-non-DeepSeek models keep working. `OPENCODE_OFFPEAK_DISABLE=1` is the temporary escape hatch.
-
-The schedule matches `agentic-ai-artifacts/hooks/deepseek-peak-guard.sh`; see
-[`offpeak/README.md`](offpeak/README.md) for options and the state/log location.
+The DeepSeek peak-pricing guard is its own repository now:
+[agentic-offpeak](https://github.com/abhisheksarkar30/agentic-offpeak). It queues prompts and
+replays them when the window closes (the default), or rejects them with `"onPeak": "block"`, and
+posts the peak <-> off-peak notifications. This repository is only the sleep lock; it neither
+ships nor imports the peak guard.
 
 ## DeepSeek Harness
 

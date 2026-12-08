@@ -3,7 +3,7 @@
   "author": {
     "name": "abhisheksarkar30"
   },
-  "description": "Keeps the machine awake only while a Claude Code turn is in progress, or a local GitHub Actions runner is executing a job. Windows, macOS and Linux; no Electron, no dependencies beyond node. Also ships an OpenCode plugin that pauses DeepSeek sessions during peak-pricing hours with macOS notifications.",
+  "description": "Keeps the machine awake only while a Claude Code turn is in progress, or a local GitHub Actions runner is executing a job. Windows, macOS and Linux; no Electron, no dependencies beyond node.",
   "license": "MIT",
-  "version": "0.4.1"
+  "version": "0.5.0"
 }
