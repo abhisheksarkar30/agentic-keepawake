@@ -71,7 +71,7 @@ command) and restart if HMR is off.
 
 | DSH event | keepawake.js | Claude Code equivalent |
 | --- | --- | --- |
-| `agent/status` → `running` / `idle` | `busy` / `idle` | `UserPromptSubmit` / `Stop` |
+| `agent/status` → `running` / `idle` | `busy` / `idle`; `idle` promotes live jobs | `UserPromptSubmit` / `Stop` |
 | `turn/start` | `busy` | `UserPromptSubmit` (admission → start gap) |
 | `step/start` | `busy`, only when not already held | re-arms after a reload mid-turn |
 | `tool/call` | `busy` when missing, else `beat` | `PreToolUse` |
@@ -83,19 +83,20 @@ command) and restart if HMR is off.
 
 All of the release policy — the 5-minute grace, the 45-minute stale ceiling, the AC/battery cap,
 `pause`/`resume`, notifications — stays in `keepawake.js`. The plugin only chooses `busy`, `beat`,
-`idle` or `stop`; a missing marker makes `beat` a no-op, so a late event cannot resurrect a turn.
+`idle` or `stop`; a missing marker makes `beat` a no-op, so a late `beat` cannot resurrect a turn.
 
 DSH's durable `turn/start` / `turn/end` events are the primary turn boundaries. `agent/status` is a
-live edge: it releases a turn that finished without a terminal event. A plugin reloaded mid-turn
-re-arms on the next `step/start` or `tool/call`, which is the same recovery shape as the OpenCode
-plugin's `session.hook("context")`.
+live edge: it releases a turn that finished without a terminal event, promoting any jobs still running
+exactly as `turn/end` does. A plugin reloaded mid-turn re-arms on the next `step/start` or `tool/call`,
+which is the same recovery shape as the OpenCode plugin's `session.hook("context")`.
 
-While a turn runs, its marker already covers every job the turn starts. A job still running at
-`turn/end` gets its own holder under the synthetic session name `dsh-job-<id>`; a job that settled
-inside the turn never takes one. Activity on this plugin instance refreshes the job markers it
-owns, so a long job outlives many turns; 45 minutes with no activity still hits the stale ceiling.
-Jobs already running when the plugin loads are not rediscovered (DSH exposes no owner-relative job
-inventory), and a job owned by another agent is refreshed only by that instance.
+While a turn runs, its marker already covers every job the turn starts. A job still running when the
+turn ends — via `turn/end` or the `agent/status` fallback — gets its own holder under the synthetic
+session name `dsh-job-<id>`; a job that settled inside the turn never takes one. Activity on this
+plugin instance refreshes the job markers it owns, so a long job outlives many turns; 45 minutes with
+no activity still hits the stale ceiling. Jobs already running when the plugin loads are not
+rediscovered (DSH exposes no owner-relative job inventory), and a job owned by another agent is
+refreshed only by that instance.
 
 Subagents are separate DSH agents with their own sessions, so each one gets its own marker and
 holder; the OS counts the inhibitors.

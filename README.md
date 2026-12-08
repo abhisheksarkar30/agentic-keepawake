@@ -174,7 +174,7 @@ the lock is taken when a `Runner.Worker` process appears and released when the l
 ```
 node keepawake.js install-runners     # Windows: start the watcher at every login (and now)
 node keepawake.js runners             # start it now, once (any OS; no-op if already running)
-node keepawake.js uninstall-runners   # stop it and remove it from login
+node keepawake.js uninstall-runners   # stop it (Windows: also remove the login entry)
 ```
 
 One detached watcher per machine polls every 30 s. It reuses the same OS lock, `pause`/`resume`, grace
@@ -188,7 +188,8 @@ inside the default distro (never starting WSL just to look). On macOS/Linux it u
 
 `install-runners` drops a hidden `.vbs` in your Startup folder (no admin needed) that pins this copy's
 path: re-run it after a plugin update moves the script. On Linux/macOS, run `keepawake.js runners` from a
-systemd user unit or launchd agent instead. Runners in a non-default WSL distro are not seen.
+systemd user unit or launchd agent instead; `uninstall-runners` there only stops the watcher, since the
+login entry exists only on Windows. Runners in a non-default WSL distro are not seen.
 
 ## Inspect and control
 
@@ -199,8 +200,9 @@ node keepawake.js resume
 ```
 
 `pause` is one global flag file (`~/.claude/keepawake/paused`). Holders notice it within one poll (30 s),
-release their sleep lock, and keep polling; a holder that released for good while paused (cap/stale) is
-re-armed by `resume`, not by a timed pause expiring. The turn, marker and grace logic carry on meanwhile.
+release their sleep lock, and keep polling; a holder that released for good while paused on the cap is
+re-armed by `resume` (a stale marker is not: the turn stays presumed dead until its next prompt), not by a
+timed pause expiring. The turn, marker and grace logic carry on meanwhile.
 There is deliberately no tray icon: these three commands plus the notifications cover it without a per-OS
 GUI dependency.
 

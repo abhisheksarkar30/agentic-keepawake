@@ -96,6 +96,16 @@ async function run() {
   emit('session/event', { id: 's3b' }, { type: 'turn/end', data: { turn: 1 } });
   assert.ok(!held('dsh-job-bash-fast'), 'a job that settled inside the turn still got a holder');
 
+  // A turn that ends through the agent/status fallback (no turn/end) still promotes a live job.
+  emit('agent/status', { status: 'running', agent: { id: 's3c' } });
+  emit('session/event', { id: 's3c' }, { type: 'job/registered', data: { jobId: 'bash-fallback', kind: 'bash' } });
+  assert.ok(!held('dsh-job-bash-fallback'), 'job/registered took a holder during the turn');
+  emit('agent/status', { status: 'idle', agent: { id: 's3c' } });
+  assert.ok(await wait(() => !held('s3c')), 'agent/status idle did not release the turn');
+  assert.ok(await wait(() => held('dsh-job-bash-fallback')), 'agent/status idle did not hold a running job');
+  emit('session/event', { id: 's3c' }, { type: 'job/settled', data: { jobId: 'bash-fallback', status: 'completed' } });
+  assert.ok(await wait(() => !held('dsh-job-bash-fallback')), 'job/settled did not release the fallback job');
+
   // A reloaded plugin that missed the turn edge holds a job registered later.
   emit('session/event', { id: 's7' }, { type: 'job/registered', data: { jobId: 'bash-late', kind: 'bash' } });
   assert.ok(await wait(() => held('dsh-job-bash-late')), 'a job registered without a turn marker did not hold');

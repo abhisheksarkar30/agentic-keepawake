@@ -12,8 +12,9 @@
 //   keepawake.js hold <s>  internal: the detached holder for session <s>
 //   keepawake.js runners   start the GitHub Actions runner watcher (detached, one per machine)
 //   keepawake.js runners-watch   internal: the detached watcher body `runners` starts
-//   keepawake.js install-runners / uninstall-runners   (Windows) start the watcher at every login
-//   keepawake.js selftest  runnable check (touches nothing outside a temp dir; ~20s)
+//   keepawake.js install-runners / uninstall-runners   (install: Windows login; uninstall: any OS)
+//   keepawake.js selftest  runnable check (files only in a temp dir; takes a real OS sleep lock, and
+//                          may spawn PowerShell on Windows, unless KEEPAWAKE_BACKEND=none; ~20s)
 //
 // One detached holder per session owns an OS sleep inhibitor and polls the marker file. It lets go
 // when the marker is gone for GRACE_MS (turn finished), when the marker has not been refreshed for
@@ -598,7 +599,10 @@ function cmdInstallRunners() {
   cmdRunners();
 }
 function cmdUninstallRunners() {
-  fs.rmSync(startupVbs(), { force: true });
+  // Login startup is Windows-only (see cmdInstallRunners). Elsewhere there is no .vbs to remove, and
+  // startupVbs() would resolve a missing APPDATA to a relative path under the current directory.
+  const hasLoginEntry = process.platform === 'win32';
+  if (hasLoginEntry) fs.rmSync(startupVbs(), { force: true });
   const pid = holderPid(RUNNERS);
   if (pid) { try { process.kill(pid); } catch { /* already gone */ } }
   // Same rule as cmdStop: a quiet-but-live watcher was not killed, so its record (and hold marker)
@@ -607,7 +611,9 @@ function cmdUninstallRunners() {
     fs.rmSync(pidPath(RUNNERS), { force: true });
     fs.rmSync(heldPath(), { force: true });
   }
-  console.log('keepawake: runner watcher stopped and removed from login');
+  console.log(hasLoginEntry
+    ? 'keepawake: runner watcher stopped and removed from login'
+    : 'keepawake: runner watcher stopped (no login entry to remove on this OS)');
 }
 
 // ---------------------------------------------------------------- selftest
@@ -728,8 +734,8 @@ while (($l = [Console]::In.ReadLine()) -ne $null) {
     assert.match(out('status'), /paused: yes/);
     await sleep(1000);
     assert.ok(alive(pid), 'holder died while paused');
-    // A holder that released on the cap/stale exits for good; `resume` must re-arm one for a turn
-    // that is still running (README: a released holder is re-armed by `resume`, or the next prompt).
+    // A holder that released on the cap exits for good; `resume` must re-arm one for a turn whose
+    // marker is still fresh (README: a stale marker is not re-armed; the next prompt re-arms it).
     try { process.kill(pid); } catch { /* gone */ }
     fs.rmSync(path.join(dir, S + '.pid'), { force: true });
     assert.match(out('status'), /selftest: turn running.*no holder/, 'a released holder is still reported');

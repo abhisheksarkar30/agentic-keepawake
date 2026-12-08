@@ -115,6 +115,20 @@ async function run() {
   waits[waits.length - 1].resolve();
   assert.ok(await wait(() => !held('s2')), 'session.wait resolution did not release');
 
+  // a new turn while the previous wait is still pending cancels it: the old wait must not release it
+  push('session.execution.started', { sessionID: 's2b' });
+  assert.ok(await wait(() => held('s2b')), 'execution.started did not hold the new turn');
+  const oldWait = waits[waits.length - 1];
+  hooks.prompt({ sessionID: 's2b' }); // the previous terminal event was missed; the old wait is live
+  oldWait.resolve();
+  await sleep(600);
+  assert.ok(held('s2b'), 'a wait from the previous turn released the new one');
+  const waitsBeforeNew = waits.length;
+  push('session.execution.started', { sessionID: 's2b' });
+  assert.ok(await wait(() => waits.length === waitsBeforeNew + 1), 'the new turn did not register its own wait');
+  waits[waits.length - 1].resolve();
+  assert.ok(await wait(() => !held('s2b')), 'the new wait did not release the turn');
+
   // deletion stops the holder outright
   hooks.prompt({ sessionID: 's3' });
   assert.ok(await wait(() => held('s3')), 'prompt did not hold before deletion');

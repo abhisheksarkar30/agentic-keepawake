@@ -3,13 +3,13 @@
 // same keepawake.js CLI modes:
 //
 //   agent/status running                         -> busy   (a turn is really running)
-//   agent/status idle                            -> idle   (a turn finished)
+//   agent/status idle                            -> idle   (a turn finished; promotes live jobs)
 //   session/event turn/start                     -> busy   (covers admission -> start)
 //   session/event step/start                     -> busy   (re-arms after a plugin reload mid-turn)
 //   session/event tool/call                      -> busy/beat (also refreshes; PreToolUse)
 //   session/event tool/result                    -> beat   (PostToolUse)
 //   session/event turn/end                       -> idle, then busy for jobs still running (Stop)
-//   session/event job/registered                 -> tracked; holds only if still running at turn/end
+//   session/event job/registered                 -> tracked; holds only if still running when the turn ends
 //   session/event job/settled                    -> idle   (dsh-job-<id>)
 //   session/event session/disposed               -> stop   (SessionEnd)
 //   agent/disposed                               -> stop
@@ -110,6 +110,14 @@ export function apply(ctx, config) {
     liveJobs.delete(key);
     stop(key);
   };
+  // A turn ended (the durable turn/end, or the live agent/status fallback): release its marker, then
+  // give every job still running its own holder. A job that settled inside the turn was removed above
+  // and never took one, so an ordinary tool call does not spawn a holder of its own.
+  const endTurn = (key) => {
+    if (!key) return;
+    release(key);
+    for (const jobId of liveJobs.get(key) ?? []) acquire(jobKey(jobId));
+  };
   // A background job can outlive every turn, so any activity on this instance refreshes the job
   // markers it owns: a working session must not let a long job hit the stale ceiling.
   const beatJobs = () => { for (const key of owned) if (key.startsWith(JOB)) send('beat', key); };
@@ -118,7 +126,7 @@ export function apply(ctx, config) {
     const key = agentIdOf(payload);
     if (!key) return;
     if (payload.status === 'running') acquire(key);
-    else if (payload.status === 'idle') release(key);
+    else if (payload.status === 'idle') endTurn(key);
     beatJobs();
   });
 
@@ -143,8 +151,8 @@ export function apply(ctx, config) {
         const jobId = event.data?.jobId;
         if (!jobId) break;
         // Track the job for this session; the turn marker already covers it. It gets its own
-        // marker at turn/end only if it is still running then, so an ordinary tool call does not
-        // spawn a holder of its own.
+        // marker when the turn ends only if it is still running then, so an ordinary tool call does
+        // not spawn a holder of its own.
         const jobs = liveJobs.get(key) ?? new Set();
         jobs.add(jobId);
         liveJobs.set(key, jobs);
@@ -163,10 +171,7 @@ export function apply(ctx, config) {
         break;
       }
       case 'turn/end':
-        release(key);
-        // Jobs still running now will outlive the turn, so each gets its own holder. A job that
-        // settled inside the turn was removed above and never took one.
-        for (const jobId of liveJobs.get(key) ?? []) acquire(jobKey(jobId));
+        endTurn(key);
         break;
     }
   });

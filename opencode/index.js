@@ -82,11 +82,15 @@ export default {
     const waiting = new Map(); // session -> token of its pending session.wait()
 
     // Creates the marker only when this instance does not hold it yet; keepawake.js touches an
-    // existing marker on `busy`, so re-arming after a reload stays a single call.
-    const acquire = (key) => {
-      if (!key || owned.has(key)) return;
+    // existing marker on `busy`, so re-arming after a reload stays a single call. `newTurn` also
+    // cancels a wait left from the previous turn: when the new turn is signalled while the key is
+    // still owned (its terminal event was missed), that old wait must not release the new turn.
+    const acquire = (key, newTurn = false) => {
+      if (!key) return;
+      if (newTurn) waiting.delete(key);
+      if (owned.has(key)) return;
       owned.add(key);
-      waiting.delete(key); // an older wait must not release this turn
+      waiting.delete(key);
       send('busy', key);
     };
     const release = (key) => {
@@ -111,14 +115,14 @@ export default {
     // missed terminal event still releases. A reloaded plugin re-arms at the next model dispatch.
     const acquireTurn = (sessionID) => {
       if (!sessionID) return;
-      acquire(sessionID);
+      acquire(sessionID, true);
       waitRelease(sessionID);
     };
     // A background shell can outlive every turn, so any activity on this instance refreshes the
     // shell markers it owns: a working session must not let a long shell hit the stale ceiling.
     const beatShells = () => { for (const key of owned) if (key.startsWith(SHELL)) send('beat', key); };
 
-    await ctx.session.hook('prompt', (event) => { acquire(sessionOf(event)); beatShells(); });
+    await ctx.session.hook('prompt', (event) => { acquire(sessionOf(event), true); beatShells(); });
     await ctx.session.hook('context', (event) => { acquire(sessionOf(event)); beatShells(); });
     await ctx.tool.hook('execute.before', (event) => {
       const sessionID = sessionOf(event);
